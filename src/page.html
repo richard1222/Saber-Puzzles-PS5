@@ -1,0 +1,169 @@
+<!doctype html><html><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>Saber Puzzles</title><style>
+body{font-family:system-ui,sans-serif;background:#141021;color:#f2e9ff;margin:0;padding:16px}
+h1{margin:4px 0}.sub{color:#b9a8d9;font-size:14px}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+button{background:#2a1f45;color:#f2e9ff;border:1px solid #6b4fa1;border-radius:8px;padding:10px 14px;font-size:15px;cursor:pointer}
+button.on{background:#7c3aed}button:active{transform:scale(.97)}
+#msg{font-size:17px;margin:10px 0;min-height:24px;color:#ffd166}
+.grid{display:inline-grid;gap:3px;touch-action:manipulation}
+.cell{width:38px;height:38px;display:flex;align-items:center;justify-content:center;background:#2a1f45;border-radius:5px;font-weight:700;font-size:17px;cursor:pointer;user-select:none;-webkit-user-select:none}
+.cell.open{background:#1d1533;cursor:default}.cell.flag{background:#7c2d12}
+.cell.mine{background:#b91c1c}.cell.sel{outline:3px solid #ffd166}
+.cell.given{background:#3b2a63;color:#ffd166}
+footer{color:#8b7bb5;font-size:12px;margin-top:22px;max-width:640px}
+select,input{background:#2a1f45;color:#f2e9ff;border:1px solid #6b4fa1;border-radius:6px;padding:8px;font-size:15px}
+</style></head><body>
+<h1>🧩 Saber Puzzles</h1>
+<div class=sub>Playable in this page — tap a puzzle. Long-press / right-click flags in Mines.</div>
+<nav id=nav></nav>
+<div id=msg></div><div id=board></div>
+<div style="margin-top:12px"><button onclick="newGame()">↻ New game</button>
+<label id=opt></label></div>
+<footer>Subset inspired by Simon Tatham's Portable Puzzle Collection
+(© Simon Tatham and contributors, MIT licence) — Mines, Solo, Fifteen,
+Pegs, Flip and Same Game reimplemented here as original JavaScript for
+this tile. The full collection has ~40 puzzles; this tile ships the six
+that play well in a web UI. No data leaves the PS5.</footer>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),B=$("board"),M=$("msg");
+let cur="mines";
+const GAMES=[["mines","💣 Mines"],["solo","🔢 Solo (Sudoku)"],["fifteen","🧩 Fifteen"],
+["pegs","🎯 Pegs"],["flip","💡 Flip"],["same","🫧 Same Game"]];
+GAMES.forEach(([k,n])=>{const b=document.createElement("button");b.textContent=n;b.id="nav-"+k;
+b.onclick=()=>{cur=k;newGame()};$("nav").appendChild(b)});
+function msg(t){M.textContent=t}
+function grid(cols){B.innerHTML="";const g=document.createElement("div");g.className="grid";
+g.style.gridTemplateColumns=`repeat(${cols},38px)`;B.appendChild(g);return g}
+function cell(g,t,fn,ctx){const c=document.createElement("div");c.className="cell";c.textContent=t||"";
+c.onclick=fn;if(ctx)c.oncontextmenu=e=>{e.preventDefault();ctx()};
+let lp;c.ontouchstart=()=>{if(ctx)lp=setTimeout(()=>{ctx();lp=null},450)};
+c.ontouchend=()=>{if(lp)clearTimeout(lp)};g.appendChild(c);return c}
+function newGame(){GAMES.forEach(([k])=>$("nav-"+k).classList.toggle("on",k===cur));
+$("opt").innerHTML="";({mines,solo,fifteen,pegs,flip,same})[cur]()}
+
+/* ---- Mines (Minesweeper 9x9, 10 mines, first tap safe) ---- */
+function mines(){const N=9,MINES=10;let mine=null,open=new Set(),flag=new Set(),over=false;
+msg("Mines: tap to dig, long-press to flag 🚩 ("+MINES+" mines)");
+const g=grid(N),cells=[];
+function adj(i){const x=i%N,y=(i/N)|0,r=[];for(let dy=-1;dy<2;dy++)for(let dx=-1;dx<2;dx++){
+const a=x+dx,b=y+dy;if((dx||dy)&&a>=0&&b>=0&&a<N&&b<N)r.push(b*N+a)}return r}
+function plant(safe){mine=new Set();const banned=new Set([safe,...adj(safe)]);
+while(mine.size<MINES){const i=(Math.random()*N*N)|0;if(!banned.has(i))mine.add(i)}}
+function draw(){for(let i=0;i<N*N;i++){const c=cells[i];c.className="cell";c.textContent="";
+if(flag.has(i)){c.classList.add("flag");c.textContent="🚩"}
+else if(open.has(i)){c.classList.add("open");const n=adj(i).filter(j=>mine.has(j)).length;
+if(n){c.textContent=n;c.style.color=["","#60a5fa","#4ade80","#f87171","#c084fc","#fbbf24","#2dd4bf","#f2e9ff","#9ca3af"][n]}}
+if(over&&mine.has(i)){c.classList.add("mine");c.textContent="💣"}}}
+function dig(i){if(over||flag.has(i)||open.has(i))return;if(!mine)plant(i);
+if(mine.has(i)){over=true;draw();msg("💥 Boom! New game to retry.");return}
+const stack=[i];while(stack.length){const j=stack.pop();if(open.has(j)||flag.has(j))continue;
+open.add(j);if(!adj(j).some(k=>mine.has(k)))adj(j).forEach(k=>stack.push(k))}
+draw();if(open.size===N*N-MINES){over=true;msg("🏆 Cleared! Every safe square dug.")}}
+for(let i=0;i<N*N;i++)cells.push(cell(g,"",()=>dig(i),
+()=>{if(over||open.has(i))return;flag.has(i)?flag.delete(i):flag.add(i);draw();
+msg("Mines: "+flag.size+"/"+MINES+" flagged")}))}
+
+/* ---- Solo (Sudoku: generated full grid, holes dug, check) ---- */
+function solo(){const base=[...Array(9).keys()];
+const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const rows=[...sh([0,1,2]).flatMap(b=>sh([0,1,2]).map(r=>b*3+r))];
+const cols=[...sh([0,1,2]).flatMap(b=>sh([0,1,2]).map(c=>b*3+c))];
+const nums=sh([1,2,3,4,5,6,7,8,9]);
+const sol=rows.map(r=>cols.map(c=>nums[(r*3+((r/3)|0)+c)%9]));
+const puz=sol.map(r=>[...r]);let holes=0;
+for(const i of sh([...Array(81).keys()])){if(holes>=42)break;puz[(i/9)|0][i%9]=0;holes++}
+const val=puz.map(r=>[...r]);let sel=-1;
+msg("Solo: tap a square, then tap a number. Fill every row, column and box 1–9.");
+const g=grid(9),cells=[];
+function draw(){for(let i=0;i<81;i++){const r=(i/9)|0,c=i%9,el=cells[i];
+el.className="cell"+(puz[r][c]?" given":"")+(i===sel?" sel":"");
+el.textContent=val[r][c]||"";el.style.marginRight=c%3===2&&c<8?"5px":"";
+el.style.marginBottom=r%3===2&&r<8?"5px":""}}
+for(let i=0;i<81;i++)cells.push(cell(g,"",()=>{sel=i;draw()}));
+const pad=document.createElement("div");pad.style.marginTop="12px";B.appendChild(pad);
+[1,2,3,4,5,6,7,8,9,0].forEach(n=>{const b=document.createElement("button");
+b.textContent=n||"⌫";b.style.marginRight="5px";b.onclick=()=>{if(sel<0)return;
+const r=(sel/9)|0,c=sel%9;if(puz[r][c])return;val[r][c]=n;draw();
+if(val.flat().every((v,i)=>v===sol[(i/9)|0][i%9]))msg("🏆 Solo solved!");
+else if(val.flat().every(v=>v))msg("Full, but something's off — keep checking.")};
+pad.appendChild(b)});draw()}
+
+/* ---- Fifteen (sliding puzzle, shuffled by legal moves = solvable) ---- */
+function fifteen(){const N=4;let t=[...Array(15).keys()].map(i=>i+1).concat(0),moves=0;
+let blank=15;for(let k=0;k<200;k++){const x=blank%N,y=(blank/N)|0,opts=[];
+[[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{const a=x+dx,b=y+dy;
+if(a>=0&&b>=0&&a<N&&b<N)opts.push(b*N+a)});
+const j=opts[(Math.random()*opts.length)|0];[t[blank],t[j]]=[t[j],t[blank]];blank=j}
+msg("Fifteen: tap a tile next to the gap to slide it. Order 1–15.");
+const g=grid(N),cells=[];
+function draw(){t.forEach((v,i)=>{cells[i].textContent=v||"";cells[i].className="cell"+(v?"":" open");
+cells[i].style.background=v&&(v===i+1)?"#14532d":""})}
+for(let i=0;i<16;i++)cells.push(cell(g,"",()=>{const x=i%N,y=(i/N)|0,bx=blank%N,by=(blank/N)|0;
+if(Math.abs(x-bx)+Math.abs(y-by)!==1)return;[t[blank],t[i]]=[t[i],t[blank]];blank=i;moves++;draw();
+if(t.slice(0,15).every((v,j)=>v===j+1))msg("🏆 Solved in "+moves+" moves!");
+else msg("Fifteen — "+moves+" moves")}));
+draw()}
+
+/* ---- Pegs (Mastermind: 4 pegs, 6 colours, 10 guesses) ---- */
+function pegs(){const COL=["🔴","🟠","🟡","🟢","🔵","🟣"];
+const code=[...Array(4)].map(()=>(Math.random()*6)|0);let guess=[],tries=0,over=false;
+msg("Pegs: pick 4 colours. ● = right colour+place, ○ = right colour, wrong place. 10 tries.");
+B.innerHTML="";const log=document.createElement("div");log.style.fontSize="20px";B.appendChild(log);
+const curEl=document.createElement("div");curEl.style.fontSize="26px";curEl.style.margin="10px 0";B.appendChild(curEl);
+const pad=document.createElement("div");B.appendChild(pad);
+function draw(){curEl.textContent=guess.map(i=>COL[i]).join(" ")+" "+"⚪ ".repeat(4-guess.length)}
+COL.forEach((c,i)=>{const b=document.createElement("button");b.textContent=c;b.style.marginRight="5px";
+b.onclick=()=>{if(over||guess.length>=4)return;guess.push(i);draw();
+if(guess.length===4){tries++;let black=0,white=0;const cc=[...code],gg=[...guess];
+for(let k=0;k<4;k++)if(gg[k]===cc[k]){black++;cc[k]=gg[k]=-1}
+for(let k=0;k<4;k++)if(gg[k]>=0){const j=cc.indexOf(gg[k]);if(j>=0){white++;cc[j]=-1}}
+log.innerHTML+=guess.map(x=>COL[x]).join("")+" &nbsp;"+"●".repeat(black)+"○".repeat(white)+"<br>";
+guess=[];draw();
+if(black===4){over=true;msg("🏆 Cracked in "+tries+" tries!")}
+else if(tries>=10){over=true;msg("Out of tries — code was "+code.map(x=>COL[x]).join(""))}
+else msg("Pegs: try "+(tries+1)+" of 10")}};pad.appendChild(b)});draw()}
+
+/* ---- Flip (Lights Out 5x5, generated by presses = solvable) ---- */
+function flip(){const N=5;let on=new Array(N*N).fill(false),presses=0;
+function press(i,arr){const x=i%N,y=(i/N)|0;[[0,0],[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{
+const a=x+dx,b=y+dy;if(a>=0&&b>=0&&a<N&&b<N)arr[b*N+a]=!arr[b*N+a]})}
+for(let k=0;k<12;k++)press((Math.random()*N*N)|0,on);
+if(!on.some(v=>v))press(12,on);
+msg("Flip: tapping flips that light + neighbours. Turn them all off.");
+const g=grid(N),cells=[];
+function draw(){on.forEach((v,i)=>{cells[i].textContent=v?"💡":"";cells[i].className="cell"+(v?"":" open");
+cells[i].style.background=v?"#a16207":""})}
+for(let i=0;i<N*N;i++)cells.push(cell(g,"",()=>{press(i,on);presses++;draw();
+msg(on.some(v=>v)?"Flip — "+presses+" presses, "+on.filter(v=>v).length+" lit"
+:"🏆 All dark in "+presses+" presses!")}));
+draw()}
+
+/* ---- Same Game (tap a group of 2+ same colour to clear, gravity+columns) ---- */
+function same(){const W=10,H=8,COL=["🟥","🟦","🟩","🟨"];let score=0;
+let b=[...Array(W*H)].map(()=>(Math.random()*4)|0);
+msg("Same Game: tap a group of 2+ matching squares to clear them. Bigger group = more points.");
+const g=grid(W),cells=[];
+function group(i){const c=b[i];if(c<0)return[];const seen=new Set([i]),st=[i];
+while(st.length){const j=st.pop(),x=j%W,y=(j/W)|0;
+[[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{const a=x+dx,d=y+dy;
+if(a>=0&&d>=0&&a<W&&d<H){const k=d*W+a;if(!seen.has(k)&&b[k]===c){seen.add(k);st.push(k)}}})}
+return[...seen]}
+function settle(){for(let x=0;x<W;x++){const col=[];for(let y=H-1;y>=0;y--)if(b[y*W+x]>=0)col.push(b[y*W+x]);
+for(let y=H-1;y>=0;y--)b[y*W+x]=col[H-1-y]!==undefined?col[H-1-y]:-1}
+let write=0;for(let x=0;x<W;x++){if(b[(H-1)*W+x]<0)continue;
+if(write!==x)for(let y=0;y<H;y++){b[y*W+write]=b[y*W+x];b[y*W+x]=-1}write++}}
+function draw(){b.forEach((v,i)=>{cells[i].textContent=v>=0?COL[v]:"";
+cells[i].className="cell"+(v<0?" open":"");cells[i].style.fontSize="24px"})}
+for(let i=0;i<W*H;i++)cells.push(cell(g,"",()=>{const grp=group(i);
+if(grp.length<2){msg("Same Game: need a group of 2+. Score "+score);return}
+grp.forEach(j=>b[j]=-1);score+=(grp.length-2)*(grp.length-2);settle();draw();
+const left=b.filter(v=>v>=0).length;
+const any=b.some((v,j)=>v>=0&&group(j).length>=2);
+msg(!any?("🏁 No moves left — score "+score+", "+left+" squares remain"+(left?"":" — board cleared! 🏆"))
+:"Same Game: cleared "+grp.length+", score "+score)}));
+draw()}
+newGame();
+</script></body></html>

@@ -1,0 +1,9 @@
+# Saber Puzzles
+
+Six playable puzzle games in a PS5 tile web page.
+
+Status: PPSA99390, web UI port 8736. Mines, Sudoku, Fifteen, Mastermind, Lights Out and Same Game. Registration was pending a rescan when this repo was made.
+
+Author: Richard (Saber). Contributor: Saber (Muse).
+No game files included. Source is in src/. README.md is the main doc.
+Discord: https://discord.gg/kxjXMva2NG
